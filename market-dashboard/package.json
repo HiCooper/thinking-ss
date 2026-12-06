@@ -5,17 +5,15 @@
   "type": "module",
   "description": "A股大盘看板 — 两市成交额 / 中美10年期国债收益率 / 融资融券",
   "scripts": {
-    "start": "bash scripts/start.sh",
-    "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "data:setup": "bash scripts/setup-data-env.sh",
     "data:refresh": "bash scripts/refresh.sh",
+    "data:setup": "bash scripts/setup-data-env.sh",
     "data:validate": "python3 scripts/validate_data.py",
-    "holdings:export": "python3 scripts/export_holdings.py",
-    "holdings:snapshot": "python3 scripts/record_holdings_snapshot.py",
-    "review:note": "python3 scripts/append_review_note.py"
+    "dev": "vite",
+    "preview": "vite preview",
+    "review:note": "python3 scripts/append_review_note.py",
+    "start": "bash scripts/start.sh",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^22.20.2",

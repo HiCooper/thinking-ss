@@ -1,12 +1,12 @@
 /**
- * 本地实时行情接口核心：GET /api/spot（另有 /api/holdings、/api/news、/api/data-version）
+ * 本地实时行情接口核心：GET /api/spot（另有 /api/news、/api/data-version）
  *
  * 浏览器直连新浪 hq.sinajs.cn 会被 CORS 挡住，因此由服务端做一层代理：
  *   - 请求 `https://hq.sinajs.cn/list=<逗号分隔符号>`，必须带 Referer / User-Agent
  *   - 响应按 **GBK** 解码（`new TextDecoder('gbk')`），逐行解析
  *     `var hq_str_<符号>="字段,字段,...";`
  *
- * 本模块是**框架无关**的 API 核心：导出 `createApiMiddleware(dataFiles, holdingsFiles)`，
+ * 本模块是**框架无关**的 API 核心：导出 `createApiMiddleware(dataFiles)`，
  * 返回一个 `(req, res, next)` 形状的 Node 中间件（兼容 Connect / node:http）。
  * 宿主只有一个：plugin/localApi.ts 把它挂到 Vite dev / preview server 上（`npm start`）。
  *
@@ -1099,200 +1099,6 @@ async function readDataVersion(candidates: string[]): Promise<DataVersionPayload
   return { mtime: 0, size: 0 }
 }
 
-/* ------------------------------ /api/holdings（持仓实时行情） ------------------------------ */
-
-/**
- * 持仓明细行（`public/holdings.json` 的 rows 子集，本接口只关心代码与名称）。
- * 份额/成本不在这里参与计算——前端拿到报价后自己算市值与浮亏，
- * 这样接口职责单一：**只负责报价**。
- */
-export interface HoldingQuote {
-  /** 6 位证券代码（原样回传，前端据此与 holdings.json 对齐） */
-  code: string
-  /** 新浪符号（sh588000 / sz159516 …） */
-  symbol: string
-  /** 行情源给出的名称 */
-  name: string | null
-  /** 现价；停牌/未开盘时为 0 → 归为 null，前端显示占位而不显示 0 */
-  price: number | null
-  prev_close: number | null
-  open: number | null
-  high: number | null
-  low: number | null
-  /** 当日涨跌幅 %（现价 vs 昨收） */
-  chg_pct: number | null
-  /** 当日成交额（亿元） */
-  amount: number | null
-  /**
-   * 行情自带的日期（新浪字段 [30]，如 `2026-09-16`）。
-   * 它等于**最近一个交易日**，非交易日会停在上一个交易日 —— 前端据此判断
-   * 「收益记录是否落后于行情」，比用本地日期可靠（本地日期在周末/节假日会误判）。
-   */
-  quote_date: string | null
-}
-
-export interface HoldingQuotesPayload {
-  ts: string
-  session: SpotSession
-  quotes: HoldingQuote[]
-  errors: string[]
-}
-
-/**
- * 6 位代码 → 新浪符号前缀。
- * 5/6/9 开头（沪市 ETF、沪市股票、沪 B）走 sh；其余（深市 ETF/LOF、深市股票、北交所）走 sz/bj。
- * 本项目持仓是 ETF/LOF，实际只用到 5xxxxx → sh、1xxxxx → sz 两条。
- */
-function sinaSymbol(code: string): string {
-  const c = code.trim()
-  if (/^[569]/.test(c)) return `sh${c}`
-  if (/^[48]/.test(c)) return `bj${c}`
-  return `sz${c}`
-}
-
-/** 通用新浪批量取数：返回「符号 → 字段数组」。与 spot 的 fetchQuotes 同源，但不做固定符号校验。 */
-async function fetchSinaBatch(symbols: string[], errors: string[]): Promise<QuoteMap> {
-  const quotes: QuoteMap = new Map()
-  if (symbols.length === 0) return quotes
-
-  let res: Response
-  try {
-    res = await fetch(`${SINA_ENDPOINT}${symbols.join(',')}`, {
-      headers: SINA_HEADERS,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    })
-  } catch (err) {
-    errors.push(`新浪行情请求失败：${err instanceof Error ? err.message : String(err)}`)
-    return quotes
-  }
-  if (!res.ok) {
-    errors.push(`新浪行情返回 HTTP ${res.status}`)
-    return quotes
-  }
-
-  let text: string
-  try {
-    text = new TextDecoder('gbk').decode(await res.arrayBuffer())
-  } catch (err) {
-    errors.push(`GBK 解码失败：${err instanceof Error ? err.message : String(err)}`)
-    return quotes
-  }
-
-  const re = /var\s+hq_str_([A-Za-z0-9_]+)\s*=\s*"([^"]*)"\s*;/g
-  let m: RegExpExecArray | null
-  while ((m = re.exec(text)) !== null) {
-    const body = m[2].trim()
-    if (body !== '') quotes.set(m[1], body.split(','))
-  }
-  return quotes
-}
-
-interface HoldingsFileLike {
-  rows?: { code?: unknown; name?: unknown }[]
-}
-
-/**
- * 依次探测候选 holdings.json，读出代码清单（保持文件顺序、去重）。
- * 文件缺失时返回 null，由调用方转成一条可读的 errors 提示。
- */
-async function readHoldingsCodes(
-  candidates: string[],
-): Promise<{ code: string; name: string | null }[] | null> {
-  const fs = await loadFs()
-  if (!fs) return null
-  for (const file of candidates) {
-    let raw: string
-    try {
-      raw = fs.readFileSync(file, 'utf-8')
-    } catch {
-      continue // 文件不存在 / 无权限：试下一个候选
-    }
-    try {
-      const parsed = JSON.parse(raw) as HoldingsFileLike
-      const rows = Array.isArray(parsed.rows) ? parsed.rows : []
-      const out: { code: string; name: string | null }[] = []
-      const seen = new Set<string>()
-      for (const r of rows) {
-        const code = typeof r.code === 'string' ? r.code.trim() : ''
-        if (!/^\d{6}$/.test(code) || seen.has(code)) continue
-        seen.add(code)
-        out.push({ code, name: typeof r.name === 'string' ? r.name : null })
-      }
-      return out
-    } catch {
-      return null // 文件在但 JSON 坏了：直接报错，不要静默跳过
-    }
-  }
-  return null
-}
-
-/** ETF/LOF 全量字段下标：[0]名称 [1]今开 [2]昨收 [3]现价 [4]最高 [5]最低 … [8]成交量 [9]成交额(元) */
-function buildHoldingQuote(code: string, fields: string[] | undefined): HoldingQuote {
-  const symbol = sinaSymbol(code)
-  const base: HoldingQuote = {
-    code,
-    symbol,
-    name: null,
-    price: null,
-    prev_close: null,
-    open: null,
-    high: null,
-    low: null,
-    chg_pct: null,
-    amount: null,
-    quote_date: null,
-  }
-  if (!fields) return base
-
-  const price = toNum(fields[3])
-  // 停牌 / 盘前现价为 0.00，照抄会显示成「跌 100%」，统一归 null 交给前端占位。
-  // ⚠️ chg_pct 必须用**归一后**的价算：否则会出现「price 是 null、chg_pct 却是 −100%」
-  // 这种自相矛盾的数据（盘前每只都中招），下游若只读 chg_pct 就会拿到假的 −100%。
-  const livePrice = price !== null && price > 0 ? price : null
-  return {
-    ...base,
-    name: fields[0]?.trim() || null,
-    price: livePrice,
-    prev_close: toNum(fields[2]),
-    open: toNum(fields[1]),
-    high: toNum(fields[4]),
-    low: toNum(fields[5]),
-    chg_pct: chgPct(livePrice, toNum(fields[2])),
-    amount: yi(toNum(fields[9])),
-    // [30] = 行情日期。只接受 YYYY-MM-DD 形状，避免不同品种字段错位时把脏值传出去
-    quote_date: /^\d{4}-\d{2}-\d{2}$/.test(fields[30] ?? '') ? fields[30] : null,
-  }
-}
-
-async function buildHoldingQuotes(files: string[]): Promise<HoldingQuotesPayload> {
-  const { minutes, ts } = beijingNow()
-  const session = sessionOf(minutes)
-  const errors: string[] = []
-
-  const holdings = await readHoldingsCodes(files)
-  if (holdings === null) {
-    return {
-      ts,
-      session,
-      quotes: [],
-      errors: ['未找到或无法解析 holdings.json（请先运行 python3 scripts/export_holdings.py）'],
-    }
-  }
-  if (holdings.length === 0) {
-    return { ts, session, quotes: [], errors: ['holdings.json 里没有可用的 6 位证券代码'] }
-  }
-
-  const symbols = holdings.map((h) => sinaSymbol(h.code))
-  const quotes = await fetchSinaBatch(symbols, errors)
-
-  const payload: HoldingQuote[] = holdings.map((h) => {
-    const fields = quotes.get(sinaSymbol(h.code))
-    if (!fields) errors.push(`${h.name ?? h.code}（${h.code}）：未返回数据`)
-    return buildHoldingQuote(h.code, fields)
-  })
-
-  return { ts, session, quotes: payload, errors }
-}
 
 /* ------------------------------ 中间件 ------------------------------ */
 
@@ -1355,7 +1161,7 @@ export type ApiMiddleware = (
   next: () => void,
 ) => void
 
-export function createApiMiddleware(dataFiles: string[], holdingsFiles: string[]): ApiMiddleware {
+export function createApiMiddleware(dataFiles: string[]): ApiMiddleware {
   return (request, response, next): void => {
     const pathname = (request.url ?? '').split('?')[0]
 
@@ -1371,25 +1177,6 @@ export function createApiMiddleware(dataFiles: string[], holdingsFiles: string[]
       return
     }
 
-    // 持仓实时报价（批量，一次请求覆盖全部持仓代码）
-    if (pathname === '/api/holdings') {
-      if (request.method && request.method !== 'GET' && request.method !== 'HEAD') {
-        sendJson(response, 405, { error: '仅支持 GET /api/holdings' })
-        return
-      }
-      void buildHoldingQuotes(holdingsFiles)
-        .then((payload) => sendJson(response, 200, payload))
-        .catch((err: unknown) => {
-          const { minutes, ts } = beijingNow()
-          sendJson(response, 200, {
-            ts,
-            session: sessionOf(minutes),
-            quotes: [],
-            errors: [err instanceof Error ? err.message : String(err)],
-          })
-        })
-      return
-    }
 
     // 新浪 7×24 快讯（服务端 30s 内存缓存 + 客户端 60s 轮询）
     if (pathname === '/api/news') {

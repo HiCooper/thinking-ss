@@ -16,10 +16,7 @@ export function localApi(): Plugin {
       const { root, publicDir } = server.config
       const pub = publicDir || 'public'
       server.middlewares.use(
-        createApiMiddleware(
-          [dataFile(root, pub)],
-          [dataFile(root, pub, 'holdings.json')],
-        ) as unknown as Connect.NextHandleFunction,
+        createApiMiddleware([dataFile(root, pub)]) as unknown as Connect.NextHandleFunction,
       )
     },
     configurePreviewServer(server) {
@@ -29,7 +26,6 @@ export function localApi(): Plugin {
       server.middlewares.use(
         createApiMiddleware(
           [dataFile(root, out), dataFile(root, pub)],
-          [dataFile(root, out, 'holdings.json'), dataFile(root, pub, 'holdings.json')],
         ) as unknown as Connect.NextHandleFunction,
       )
     },

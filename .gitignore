@@ -1,41 +1,24 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# 隐私：以下文件只在本地存在，不入库（处理方式同 .env）
+# 隐私 / 本地产物：以下文件只在本地存在，不入库（处理方式同 .env）
 #
-#   holdings.md                            ← 真实持仓（份额 / 成本 / 市值）
-#   market-dashboard/public/holdings.json  ← 上者生成的机器可读快照
-#   market-dashboard/public/holdings-history.json ← 账户每日收益记录
-#   market-dashboard/public/realized-trades.json  ← 已清仓卖出记录（供每日快照记账）
-#   market-dashboard/public/cash.json             ← 账户可用现金余额（含真实金额）
 #   calibration-log.md                     ← 校准日志（含持仓成本价与组合金额）
 #
-# 仓库里对应的模板 / 替代物：
-#   holdings.example.md                    ← 持仓文件模板（全是编造数据）
+# ⚠️ 持仓看板已于 2026-12-06 整体移除（原因见 AGENTS.md §0），所以这里不再有
+#    holdings.md / holdings.json / holdings-history.json / realized-trades.json /
+#    buys.json / cash.json 的忽略条目 —— 那些文件本体已删除。
+#    若将来恢复持仓看板，**必须把这 6 条忽略规则一起加回来**，否则会再次把
+#    真实持仓与金额提交上去。
 #
-# 持仓首次使用：
-#     cp holdings.example.md holdings.md        # 在仓库根目录执行，然后填入自己的持仓
-#     cd market-dashboard && npm run holdings:export
-#
-# 因此 clone 下来的仓库**不含任何持仓数据**，持仓看板会显示「暂无持仓数据」
-# 并给出上面这两条命令 —— 这是预期状态，不是故障。
-#
-# 改动前请先读 AGENTS.md 顶部的隐私声明、§5 与 §B5（口径与格式契约）。
-#
-# 注意：这三个文件的历史条目已用 git filter-branch 清除过一次（2026-09-16）。
-# 若将来又不小心提交了它们，光删文件不够 —— 需要同样重写历史，见 AGENTS.md。
+# 注意：这些文件的历史条目曾误入仓库，已用 git filter-branch 清除过一次（2026-09-16）。
+# 若将来又不小心提交了它们，光删文件不够 —— 需要同样重写历史。
 # ─────────────────────────────────────────────────────────────────────────────
 # macOS 元数据
 .DS_Store
 
-# 带真实持仓的截图：想给 README 配图时，用 `holdings.example.md` 的示例数据另截一张
-# （见 img/持仓看板示例.png），别把带真实金额的图入库。
+# 带真实金额的看板截图，别入库
 /img/持仓看板.png
 
-/holdings.md
 /calibration-log.md
-market-dashboard/public/holdings.json
-market-dashboard/public/holdings-history.json
-market-dashboard/public/realized-trades.json
-market-dashboard/public/cash.json
 
 # 分析用的临时图表：本地归档在 img/，不入库
 /img/hs300-eps-growth.png

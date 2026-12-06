@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 import Dashboard from './components/Dashboard'
-import HoldingsBoard from './components/HoldingsBoard'
 import NewsDock from './components/NewsDock'
 import { DataMissingError, fetchDataVersion, fetchMarketData } from './api'
 import type { MarketData } from './types'
@@ -11,21 +10,10 @@ const VERSION_POLL_MS = 30_000
 /** 「数据已更新」提示的停留时间（随后淡出）。 */
 const TOAST_MS = 2600
 
-/** 两个看板共用同一套外壳，用顶部标签切换。 */
-type View = 'market' | 'holdings'
-
-const VIEW_META: Record<View, { title: string; sub: string; sources: string }> = {
-  market: {
-    title: '大盘趋势',
-    sub: 'A 股市场情绪与流动性',
-    sources: '',
-  },
-  holdings: {
-    title: '我的持仓',
-    sub: '持仓结构、盈亏与距成本缺口',
-    sources:
-      '份额与成本来自本地 holdings.md（隐私文件、不入库；模板见 holdings.example.md）· 现价来自新浪财经 hq.sinajs.cn（本地接口代理）',
-  },
+/** 页面元信息（持仓看板已于 2026-12-06 移除，现在只有大盘趋势一个视图）。 */
+const VIEW_META = {
+  title: '大盘趋势',
+  sub: 'A 股市场情绪与流动性',
 }
 
 type ViewState =
@@ -35,7 +23,6 @@ type ViewState =
   | { status: 'error'; message: string }
 
 export default function App() {
-  const [view, setView] = useState<View>('market')
   const [state, setState] = useState<ViewState>({ status: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
   const [toast, setToast] = useState<string | null>(null)
@@ -120,12 +107,12 @@ export default function App() {
   }, [toast])
 
   const data = state.status === 'ready' ? state.data : null
-  const meta = VIEW_META[view]
+  const meta = VIEW_META
 
   return (
     <div className="app">
-      {/* 折叠式快讯坞：只挂在大盘趋势页；收起时是右侧窄竖条，不占布局 */}
-      <NewsDock active={view === 'market'} />
+      {/* 折叠式快讯坞：收起时是右侧窄竖条，不占布局 */}
+      <NewsDock active />
 
       {toast ? (
         <div className="toast num" role="status">
@@ -133,60 +120,40 @@ export default function App() {
         </div>
       ) : null}
 
-      {/* 顶栏不再单独放一份标题——可见的「标题」就是下面的 tab 本身，重复一遍只是浪费一行高度。
+      {/* 顶栏不再单独放一份标题——可见的「标题」就是下面的页头，重复一遍只是浪费一行高度。
           页面仍需要一个 h1，所以留一个只给读屏的。 */}
       <h1 className="visually-hidden">{meta.title}</h1>
 
       <header className="headerbar">
-        <nav className="viewtabs" aria-label="看板切换">
-          {(['market', 'holdings'] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              className={`viewtab${view === v ? ' viewtab--active' : ''}`}
-              aria-current={view === v ? 'page' : undefined}
-              onClick={() => setView(v)}
-            >
-              {VIEW_META[v].title}
-            </button>
-          ))}
-        </nav>
-
         <div className="headerbar__meta">
           <span className="headerbar__sub">{meta.sub}</span>
-          {/* 大盘看板显示 data.json 的生成时间；持仓看板的时间信息在板块标题里，这里不显示 */}
-          {view === 'market' ? (
-            <span className="headerbar__time">
-              数据生成时间 <b className="num">{data ? data.generated_at : '—'}</b>
-            </span>
-          ) : null}
+          <span className="headerbar__time">
+            数据生成时间 <b className="num">{data ? data.generated_at : '—'}</b>
+          </span>
         </div>
       </header>
 
-      <p className="headerbar__sources">
-        <span className="headerbar__sources-label">数据来源</span>
-        {view === 'market' ? (data?.sources ? data.sources : '—') : meta.sources}
-      </p>
-
       <main className="content">
-        {view === 'holdings' ? <HoldingsBoard /> : null}
-        {view === 'market' ? (
-          <>
-            {state.status === 'loading' ? <LoadingView /> : null}
-            {state.status === 'empty' ? (
-              <EmptyView title={state.title} detail={state.detail} onRetry={() => setReloadKey((k) => k + 1)} />
-            ) : null}
-            {state.status === 'error' ? (
-              <ErrorView message={state.message} onRetry={() => setReloadKey((k) => k + 1)} />
-            ) : null}
-            {state.status === 'ready' ? <Dashboard data={state.data} /> : null}
-          </>
+        {state.status === 'loading' ? <LoadingView /> : null}
+        {state.status === 'empty' ? (
+          <EmptyView title={state.title} detail={state.detail} onRetry={() => setReloadKey((k) => k + 1)} />
         ) : null}
+        {state.status === 'error' ? (
+          <ErrorView message={state.message} onRetry={() => setReloadKey((k) => k + 1)} />
+        ) : null}
+        {state.status === 'ready' ? <Dashboard data={state.data} /> : null}
       </main>
 
       <footer className="footer">
-        <span>market-dashboard · 纯前端渲染，行情数据全部运行时读取，页面不内置任何行情数值。</span>
-        <span className="muted">单位：金额 亿元 · 收益率 % · 涨跌沿用 A 股习惯（红涨绿跌）</span>
+        {/* 数据来源是长段落、只在需要溯源时看，放页脚；顶部不再占一整块 */}
+        <p className="footer__sources">
+          <span className="footer__sources-label">数据来源</span>
+          {data?.sources ? data.sources : '—'}
+        </p>
+        <div className="footer__meta">
+          <span>market-dashboard · 纯前端渲染，行情数据全部运行时读取，页面不内置任何行情数值。</span>
+          <span className="muted">单位：金额 亿元 · 收益率 % · 涨跌沿用 A 股习惯（红涨绿跌）</span>
+        </div>
       </footer>
     </div>
   )
