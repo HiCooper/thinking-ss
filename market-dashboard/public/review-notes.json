@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-11 12:18 CST",
+  "generated_at": "2026-11-26 00:02 CST",
   "source": "每日收盘流程由 agent 追加；judgment 是主观文字，refs 由本脚本从 data.json 复算",
   "note": "研判行只在 as_of 等于复盘日时显示；直接跑 export_data.py 不会生成这里的内容，那是正常状态（卡片显示「未写入」），不是故障。",
   "notes": [
@@ -26,6 +26,102 @@
         "us10y": 4.993
       },
       "written_at": "2026-11-11 12:18 CST"
+    },
+    {
+      "as_of": "2026-11-11",
+      "judgment": "收盘 4075.71 只差 MA20 的 0.19%，涨 3381 家压过跌 1647；但今日成交额未公布、融资仍降 13.9 亿，贴平不算收复。",
+      "refs": {
+        "as_of": "2026-11-11",
+        "hs300": 4075.71,
+        "ma20": 4083.34,
+        "ma60": 4373.69,
+        "dev_ma20_pct": -0.19,
+        "turnover_total": 15066.1,
+        "turnover_pct_rank": 3.6,
+        "margin_rz": 22581.5,
+        "margin_rz_diff": -13.9,
+        "margin_rz_as_of": "2026-11-10",
+        "margin_rz_ratio": 2.505,
+        "leverage_pct_rank": 1.2,
+        "adv_count": 3381,
+        "dec_count": 1647,
+        "breadth_high20": 469,
+        "breadth_low20": 67,
+        "us10y": 4.993
+      },
+      "written_at": "2026-11-11 16:01 CST"
+    },
+    {
+      "as_of": "2026-11-18",
+      "judgment": "3983.77 距 MA20 还差 1.50%，成交缩至 13713.6 亿；20日新低升至 2231 家、上涨占比 25.0%——广度未修复的缩量反弹。",
+      "refs": {
+        "as_of": "2026-11-18",
+        "hs300": 3983.77,
+        "ma20": 4044.6,
+        "ma60": 4315.56,
+        "dev_ma20_pct": -1.5,
+        "turnover_total": 13713.6,
+        "turnover_pct_rank": 0.4,
+        "margin_rz": 22097.7,
+        "margin_rz_diff": -186.0,
+        "margin_rz_as_of": "2026-11-17",
+        "margin_rz_ratio": 2.533,
+        "leverage_pct_rank": 10.8,
+        "adv_count": 1277,
+        "dec_count": 3823,
+        "breadth_high20": 183,
+        "breadth_low20": 2231,
+        "us10y": 5.1068
+      },
+      "written_at": "2026-11-18 23:07 CST"
+    },
+    {
+      "as_of": "2026-11-24",
+      "judgment": "3963.82 低 MA20 4022.94 约 1.5%，未反转；但 20 日新低 4125 家降到 1245 家、成交 16585.2 亿，广度先修复。",
+      "refs": {
+        "as_of": "2026-11-24",
+        "hs300": 3963.82,
+        "ma20": 4022.94,
+        "ma60": 4273.87,
+        "dev_ma20_pct": -1.47,
+        "turnover_total": 16585.2,
+        "turnover_pct_rank": 13.2,
+        "margin_rz": 21348.1,
+        "margin_rz_diff": -89.8,
+        "margin_rz_as_of": "2026-11-23",
+        "margin_rz_ratio": 2.494,
+        "leverage_pct_rank": 0.4,
+        "adv_count": 1838,
+        "dec_count": 3267,
+        "breadth_high20": 94,
+        "breadth_low20": 1245,
+        "us10y": 4.9238
+      },
+      "written_at": "2026-11-24 23:17 CST"
+    },
+    {
+      "as_of": "2026-11-25",
+      "judgment": "3898.24 破 20 日低点 3954.57，距 MA20 4013.66 差 2.88%；科创50 跌 5.12%，新低 3174 家。",
+      "refs": {
+        "as_of": "2026-11-25",
+        "hs300": 3898.24,
+        "ma20": 4013.66,
+        "ma60": 4262.97,
+        "dev_ma20_pct": -2.88,
+        "turnover_total": 16585.2,
+        "turnover_pct_rank": 13.3,
+        "margin_rz": 21350.3,
+        "margin_rz_diff": 2.2,
+        "margin_rz_as_of": "2026-11-24",
+        "margin_rz_ratio": 2.493,
+        "leverage_pct_rank": 0.4,
+        "adv_count": 567,
+        "dec_count": 4588,
+        "breadth_high20": 73,
+        "breadth_low20": 3174,
+        "us10y": 4.9262
+      },
+      "written_at": "2026-11-26 00:02 CST"
     }
   ]
 }
