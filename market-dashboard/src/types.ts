@@ -27,8 +27,6 @@ export interface MarketRow {
   margin_rz_ratio: number | null
   /** 全市场换手率 = 成交额 / 流通市值（%） */
   turnover_ratio: number | null
-  /** 韩国 KOSPI 收盘点位 */
-  kospi: number | null
   /** 科创50 收盘点位 */
   star50: number | null
   /** 沪深300 收盘点位（趋势判定用） */
@@ -62,7 +60,6 @@ export type NumericKey =
   | 'float_mktcap'
   | 'margin_rz_ratio'
   | 'turnover_ratio'
-  | 'kospi'
   | 'star50'
   | 'hs300'
   | 'breadth_high20'

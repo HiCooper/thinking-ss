@@ -48,7 +48,6 @@ const NUMERIC_KEYS: NumericKey[] = [
   'float_mktcap',
   'margin_rz_ratio',
   'turnover_ratio',
-  'kospi',
   'star50',
   'hs300',
   'breadth_high20',

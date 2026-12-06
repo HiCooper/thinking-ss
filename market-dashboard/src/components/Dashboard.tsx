@@ -7,7 +7,6 @@ import TurnoverChart from './TurnoverChart'
 import YieldChart from './YieldChart'
 import MarginChart from './MarginChart'
 import LeverageTurnoverChart from './LeverageTurnoverChart'
-import CrossMarketChart from './CrossMarketChart'
 import LiveStrip from './LiveStrip'
 import IntradayStrip from './IntradayStrip'
 import type { MarketData } from '../types'
@@ -67,7 +66,7 @@ export default function Dashboard({ data }: { data: MarketData }) {
 
       <SummaryCards rows={rows} />
 
-      {/* 图表网格：图1（趋势，通栏）→ 图2｜图3 → 图4｜图5 → 图6 通栏（归一化对比线宽一点更清楚） */}
+      {/* 图表网格：图1（趋势，通栏）→ 图2｜图3 → 图4｜图5 */}
       <div className="chart-grid">
         <ChartCard
           index="图 1"
@@ -149,21 +148,6 @@ export default function Dashboard({ data }: { data: MarketData }) {
           }
         >
           <LeverageTurnoverChart rows={rows} />
-        </ChartCard>
-
-        <ChartCard
-          index="图 6"
-          title="跨市场科技情绪（科创50 vs 韩国 KOSPI）"
-          subtitle="韩国是 A 股半导体/算力的第一顺位跨市场读数；两条线的背离＝A 股科技相对强弱的独立信号"
-          className="chart-card--wide"
-          meta={
-            <>
-              <span className="tag">区间起点＝100</span>
-              <span className="tag tag--ghost">前端归一化</span>
-            </>
-          }
-        >
-          <CrossMarketChart rows={rows} />
         </ChartCard>
       </div>
 

@@ -6,13 +6,13 @@
 --------
 1. **优先读取已下载数据**：所有序列都有本地缓存，窗口内的历史**永不重复下载**。
    - `scripts/.turnover_cache.json`：逐日官方「成交额 + 流通市值」（最贵，2 次请求/天）
-   - `scripts/.series_cache.json`  ：其余序列（国债 2 条、两融 2 条、KOSPI、科创50）+ 交易日历
+   - `scripts/.series_cache.json`  ：其余序列（国债 2 条、两融 2 条、科创50、沪深300、宽度）+ 交易日历
 2. **增量**：只抓「缓存里没有的日期」。窗口滑动（如每天跑 `--days 250`）时通常只需抓 1 天。
    缓存只增不减 —— 所以以后想把窗口放宽到 `--days 500`，也只会补缺失的那部分。
 3. **断网兜底**：某个在线源失败时，自动退回本地缓存（该列不会突然变空），并写入报告。
 4. **`--offline`**：完全不联网，纯用本地缓存重建 data.json（用于校验/演示/网络故障时）。
 5. **时点语义要统一**：来自**交易所官方序列**的列（成交额 / 流通市值 / 两融）当日未公布就是
-   `None`；来自**日K**的列（KOSPI / 科创50）盘中会拿到一根**没走完的当日 K 线**，
+   `None`；来自**日K**的列（科创50 / 沪深300 / 宽度）盘中会拿到一根**没走完的当日 K 线**，
    所以同样必须「未定稿就置 null」—— 见 `KLINE_FINAL_MINUTES` 与 `kline_ok()`。
 
 用法（必须用带 akshare 的 venv；一般直接用 `npm run data:refresh`）：
@@ -94,7 +94,7 @@ def tx_daily(symbol, n):
     return [(x[0], float(x[2])) for x in r["data"][symbol]["day"]]
 
 
-# 日K来源的列（KOSPI / 科创50）在**当日收盘前不能采信**：腾讯日K与新浪全球指数在盘中都会
+# 日K来源的列（科创50 / 沪深300 / 宽度）在**当日收盘前不能采信**：腾讯日K与新浪全球指数在盘中都会
 # 返回一根没走完的当日 K 线。实测 2026-09-17 09:32 刷新把 star50=1623.06 写成了当日值，
 # 而当日真实收盘是 1606.29（差 +1.04%）—— 它看起来合法，所以比 null 危险得多。
 # 同一行的成交额/两融走交易所官方序列，当日未公布天然是 None。两种源的时点语义必须对齐。
@@ -114,7 +114,8 @@ def kline_ok(day: str, today: str, today_final: bool) -> bool:
 def clean_index(raw):
     """过滤指数序列里的非法点位（None / NaN / ≤ 0）。
 
-    指数点位不可能 ≤ 0。上游偶发把**最新一根**的收盘价写成 0（2026-09-23 KOSPI 实测：
+    指数点位不可能 ≤ 0。上游偶发把**最新一根**的收盘价写成 0（2026-09-23 的 KOSPI 列实测，
+    该列已于 2026-12-06 随图 6 一起移除；同样的上游缺陷对现在的科创50/沪深300 仍然成立：
     OHLC 与成交量都正常，只有 c="0"），而 `merge_series` 只跳过 None —— 0 会被当成有效值
     写进缓存，下一次抓取还会用 0 盖掉已经修好的值。故必须在入缓存前剔除；
     顺带挡掉 pandas 可能产生的 NaN（它经 json.dumps 会写出非法的 `NaN` 字面量）。
@@ -219,15 +220,6 @@ def build_official(days, cache, offline):
 
 
 # ---------------- 各序列抓取器（均返回 {date: value}） ----------------
-# 上游已知缺口的**逐日修正**（配合 clean_index 使用；正常值一旦回来会被 merge_series 覆盖）：
-#   2026-09-23 KOSPI：新浪日线把收盘价写成 c="0"（open/high/low=7153.99/7153.99/7014.98、
-#   成交量 236996 都正常，只有收盘价缺失，且是它当时的最新一根）。
-#   取 KRX 官方收盘 7080.92 —— 由 Naver Finance 复核（closePriceRaw=7080.92，
-#   较前收 7017.91 上涨 63.01，与该接口其余各日同新浪逐日一致）。
-#   新浪修好后这一行即可删除。
-KOSPI_REPAIR = {"2026-09-23": 7080.92}
-
-
 def fetch_sina_bond(symbol):
     _require("requests", requests)
     data = requests.get(f"https://bond.finance.sina.com.cn/hq/gb/daily?symbol={symbol}",
@@ -320,21 +312,6 @@ def fetch_margin(field, dates):
     i = 0 if field == "融资余额" else 1
     merged = {**_margin_from_jin10(), **_margin_from_official(dates[-MARGIN_OFFICIAL_TAIL:])}
     return {d: v[i] for d, v in merged.items()}
-
-
-def fetch_kospi():
-    """新浪全球指数（gi.finance.sina.com.cn）；东财 index_global_hist_em 走 push2his 会被代理挡，仅兜底。"""
-    _require("akshare", ak)
-    _require("pandas", pd)
-    try:
-        df = ak.index_global_hist_sina(symbol="首尔综合指数")
-        dates, closes = df["date"], df["close"]
-    except Exception:
-        df = ak.index_global_hist_em(symbol="韩国KOSPI")
-        dates, closes = df["日期"], df["最新价"]
-    raw = dict(zip(pd.to_datetime(dates).dt.strftime("%Y-%m-%d"),
-                   pd.to_numeric(closes, errors="coerce").round(2)))
-    return clean_index({**raw, **KOSPI_REPAIR})
 
 
 def fetch_star50():
@@ -463,7 +440,6 @@ def main():
         ("cn10y", "中国10Y国债", lambda: fetch_sina_bond("CN10YT")),
         ("margin_rz", "融资余额", lambda: fetch_margin("融资余额", margin_dates)),
         ("margin_rq", "融券余额", lambda: fetch_margin("融券余额", margin_dates)),
-        ("kospi", "韩国KOSPI", fetch_kospi),
         ("star50", "科创50", fetch_star50),
         ("hs300", "沪深300", fetch_hs300),
         ("breadth_high20", "创新20日高", fetch_breadth_high),
@@ -483,12 +459,11 @@ def main():
 
     us10y = fill_forward(series["us10y"], days)
     cn10y = fill_forward(series["cn10y"], days)
-    kospi = fill_forward(series["kospi"], days)
 
     if not today_final and today_bj in days:
         report.append(
             f"⚠ {today_bj} 未到 {KLINE_FINAL_MINUTES // 60}:{KLINE_FINAL_MINUTES % 60:02d}（北京时间 "
-            f"{now_bj:%H:%M}），KOSPI / 科创50 / 沪深300 的当日值视为未定稿 → **置空**（与两融同一约定）"
+            f"{now_bj:%H:%M}），科创50 / 沪深300 / 宽度的当日值视为未定稿 → **置空**（与两融同一约定）"
         )
 
     rows = []
@@ -507,7 +482,6 @@ def main():
             "margin_rz": rz_d, "margin_rq": rq_d,
             "margin_total": round(rz_d + rq_d, 1) if (rz_d is not None and rq_d is not None) else None,
             "margin_rz_ratio": round(rz_d / float_cap * 100, 3) if (rz_d is not None and float_cap) else None,
-            "kospi": kospi.get(d) if kline_ok(d, today_bj, today_final) else None,
             "star50": series["star50"].get(d) if kline_ok(d, today_bj, today_final) else None,
             "hs300": series["hs300"].get(d) if kline_ok(d, today_bj, today_final) else None,
             "breadth_high20": series["breadth_high20"].get(d) if kline_ok(d, today_bj, today_final) else None,
@@ -522,7 +496,7 @@ def main():
                    "国债收益率=新浪全球国债（US10YT/CN10YT，按A股日历前值填充）；"
                    "两融=上交所/深交所官方日度（stock_margin_sse + stock_margin_szse），"
                    "金十宏观序列（macro_china_market_margin_sh/sz）仅垫历史；"
-                   "KOSPI=新浪 index_global_hist_sina（东财兜底）；科创50=腾讯日K；沪深300=腾讯日K；"
+                   "科创50=腾讯日K；沪深300=腾讯日K；"
                    "市场宽度（创新高/新低家数、涨跌家数）=乐咕乐股（全量历史 + 当日快照，快照口径收盘后逐日累积）。"
                    "金额单位：亿元；收益率单位：%；指数单位：点；比率为 %。",
         "range": {"start": days[0], "end": days[-1], "trading_days": len(days)},
@@ -536,7 +510,7 @@ def main():
     log(f"已写出 {OUT}（{size_kb:.1f} KB，耗时 {time.time() - t_start:.1f}s）")
     log("  非空：" + "｜".join(f"{k} {n(k)}" for k in
         ("turnover_total", "float_mktcap", "us10y", "cn10y", "margin_total",
-         "margin_rz_ratio", "turnover_ratio", "kospi", "star50", "hs300",
+         "margin_rz_ratio", "turnover_ratio", "star50", "hs300",
          "breadth_high20", "breadth_low20", "adv_count", "dec_count")))
 
     # ---- 增量报告（stdout，给 npm run data:refresh 用） ----
@@ -547,7 +521,7 @@ def main():
     for line in report:
         print("  " + line)
     print(f"  输出 public/data.json：{size_kb:.1f} KB，{len(rows)} 行"
-          f"（非空：成交额 {n('turnover_total')}｜两融 {n('margin_total')}｜KOSPI {n('kospi')}）")
+          f"（非空：成交额 {n('turnover_total')}｜两融 {n('margin_total')}｜科创50 {n('star50')}）")
     print("  提示：页面每 30 秒自检一次数据版本，更新后会自动加载，无需手动刷新。")
 
 
